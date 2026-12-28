@@ -1496,7 +1496,7 @@ exit:
 
 static int __init sugov_register(void)
 {
-	sugov_exynos_init();
+	/* sugov_exynos_init(); disabled: duplicates stock schedutil Exynos hooks */
 
 	return cpufreq_register_governor(&ts_schedutil_gov);
 }
