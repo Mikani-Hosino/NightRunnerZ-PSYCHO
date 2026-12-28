@@ -1043,7 +1043,7 @@ tunables_init:
 
 	// tunables->up_rate_limit_us = UP_RATE_LIMIT_US;
 	// tunables->down_rate_limit_us = DOWN_RATE_LIMIT_US;
-	tunables->iowait_boost_enable = false;
+	tunables->iowait_boost_enable = policy->iowait_boost_enable;
 #ifdef CONFIG_SCHED_KAIR_GLUE
 	tunables->fb_legacy = true;
 	sg_policy->be_stochastic = false;
