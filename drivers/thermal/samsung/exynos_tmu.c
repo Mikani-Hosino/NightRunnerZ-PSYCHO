@@ -1408,6 +1408,11 @@ static int exynos_tmu_ect_get_param(struct ect_pidtm_block *pidtm_block, char *n
 	return param_value;
 }
 
+/* OC thermal caps (kHz), ported from ThunderStorms */
+#define OC_MAX_LITTLE	2106000
+#define OC_MAX_MID	2400000
+#define OC_MAX_BIG	3016000
+
 static int exynos_tmu_parse_ect(struct exynos_tmu_data *data)
 {
 	struct thermal_zone_device *tz = data->tzd;
@@ -1443,6 +1448,26 @@ static int exynos_tmu_parse_ect(struct exynos_tmu_data *data)
 
 		__tz->ntrips = __tz->num_tbps = function->num_of_range;
 		pr_info("Trip count parsed from ECT : %d, zone : %s", function->num_of_range, tz->type);
+
+		/* OC: raise cool-temperature frequency caps, shift older caps to hotter ranges */
+		{
+			unsigned int oc_max = 0;
+			int shift = 0, s, n = (int)function->num_of_range;
+
+			if (!ect_strcmp(function->function_name, "LITTLE")) {
+				oc_max = OC_MAX_LITTLE; shift = 4;
+			} else if (!ect_strcmp(function->function_name, "MID")) {
+				oc_max = OC_MAX_MID; shift = 2;
+			} else if (!ect_strcmp(function->function_name, "BIG")) {
+				oc_max = OC_MAX_BIG; shift = 2;
+			}
+
+			for (s = 0; s < shift; ++s) {
+				for (i = n - 3; i > -1; --i)
+					function->range_list[i + 1].max_frequency = function->range_list[i].max_frequency;
+				function->range_list[s].max_frequency = oc_max;
+			}
+		}
 
 		for (i = 0; i < function->num_of_range; ++i) {
 			temperature = function->range_list[i].lower_bound_temperature;
