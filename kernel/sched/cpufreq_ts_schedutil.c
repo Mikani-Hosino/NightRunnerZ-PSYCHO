@@ -20,7 +20,6 @@
 
 #include <trace/events/power.h>
 
-#include <linux/battery_saver.h>
 
 #include "sched.h"
 #include "tune.h"
@@ -487,7 +486,7 @@ static void sugov_set_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
 {
 	struct sugov_policy *sg_policy = sg_cpu->sg_policy;
 
-	if (!sg_policy->tunables->iowait_boost_enable || is_battery_saver_on())
+	if (!sg_policy->tunables->iowait_boost_enable || 0)
 		return;
 
 	if (sg_cpu->iowait_boost) {
@@ -787,7 +786,7 @@ static ssize_t iowait_boost_enable_show(struct gov_attr_set *attr_set,
 {
 	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
 
-	return sprintf(buf, "%u\n", is_battery_saver_on() ?
+	return sprintf(buf, "%u\n", 0 ?
 				0 : tunables->iowait_boost_enable);
 }
 
