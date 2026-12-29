@@ -5197,7 +5197,7 @@
 			dm-type = <DM_CPU_CL0>;
 
 			max-freq = <2106000>;
-			min-freq = <442000>;
+			min-freq = <130000>;
 
 			/* PM QoS Class ID*/
 			pm_qos-min-class = <3>;
@@ -5235,7 +5235,7 @@
 			dm-type = <DM_CPU_CL1>;
 
 			max-freq = <2400000>;
-			min-freq = <507000>;
+			min-freq = <377000>;
 
 			/* PM QoS Class ID*/
 			pm_qos-min-class = <5>;
