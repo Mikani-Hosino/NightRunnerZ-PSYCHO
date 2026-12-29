@@ -31,7 +31,7 @@ static int percent_margin_table[MAX_MARGIN_ID];
 
 
 /* GPU OC (from YuROM Ultra r37), off unless exynos9820_gpu_oc= is on the cmdline */
-static unsigned int gpu_oc_requested;
+static unsigned int gpu_oc_requested = 806000;
 static bool gpu_oc_enabled;
 static unsigned int gpu_oc_voltage, gpu_oc_pll_id;
 static const char *gpu_oc_status = "disabled";
