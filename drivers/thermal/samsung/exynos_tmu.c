@@ -39,6 +39,7 @@
 #include <linux/threads.h>
 #include <linux/thermal.h>
 #include <linux/gpu_cooling.h>
+#include <soc/samsung/cal-if.h>
 #include <linux/isp_cooling.h>
 #include <linux/slab.h>
 #include <linux/debugfs.h>
@@ -1472,6 +1473,9 @@ static int exynos_tmu_parse_ect(struct exynos_tmu_data *data)
 		for (i = 0; i < function->num_of_range; ++i) {
 			temperature = function->range_list[i].lower_bound_temperature;
 			freq = function->range_list[i].max_frequency;
+			/* let the coldest G3D range use the GPU OC step */
+			if (!strcmp(tz->type, "G3D") && i == 0 && temperature == 20)
+				freq = exynos9820_gpu_oc_rate(freq);
 			__tz->trips[i].temperature = temperature  * MCELSIUS;
 			__tz->tbps[i].value = freq;
 

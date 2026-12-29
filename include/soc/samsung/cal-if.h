@@ -46,6 +46,14 @@ extern int cal_is_lastcore_detecting(unsigned int cpu);
 
 extern unsigned int cal_dfs_get(char *name);
 extern unsigned long cal_dfs_get_max_freq(unsigned int id);
+#ifdef CONFIG_ACPM_DVFS
+unsigned int exynos9820_gpu_oc_rate(unsigned int original_khz);
+#else
+static inline unsigned int exynos9820_gpu_oc_rate(unsigned int original_khz)
+{
+	return original_khz;
+}
+#endif
 extern unsigned long cal_dfs_get_min_freq(unsigned int id);
 extern int cal_dfs_set_rate(unsigned int id, unsigned long rate);
 extern int cal_dfs_set_rate_switch(unsigned int id, unsigned long switch_rate);

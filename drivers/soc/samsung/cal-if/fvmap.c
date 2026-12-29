@@ -5,13 +5,16 @@
 #include <linux/debugfs.h>
 #include <linux/uaccess.h>
 #include <linux/kobject.h>
+#include <linux/of.h>
 #include <soc/samsung/cal-if.h>
 #include <linux/exynos-ucc.h>
+#include <soc/samsung/ect_parser.h>
 
 #include "fvmap.h"
 #include "cmucal.h"
 #include "vclk.h"
 #include "ra.h"
+#include "exynos9820-oc.h"
 
 #define FVMAP_SIZE		(SZ_8K)
 #define STEP_UV			(6250)
@@ -25,6 +28,19 @@ static void __iomem *_sram_base = NULL;
 static int init_margin_table[MAX_MARGIN_ID];
 static int volt_offset_percent = 0;
 static int percent_margin_table[MAX_MARGIN_ID];
+
+
+/* GPU OC (from YuROM Ultra r37), off unless exynos9820_gpu_oc= is on the cmdline */
+static unsigned int gpu_oc_requested;
+static bool gpu_oc_enabled;
+static unsigned int gpu_oc_voltage, gpu_oc_pll_id;
+static const char *gpu_oc_status = "disabled";
+
+static int __init get_gpu_oc(char *str)
+{
+	return kstrtouint(str, 0, &gpu_oc_requested);
+}
+early_param("exynos9820_gpu_oc", get_gpu_oc);
 
 static int __init get_mif_volt(char *str)
 {
@@ -320,6 +336,145 @@ static int get_vclk_id_from_margin_id(int margin_id)
 
 	return -EINVAL;
 }
+
+unsigned int exynos9820_gpu_oc_rate(unsigned int original_khz)
+{
+	return gpu_oc_enabled && original_khz == 702000 ? gpu_oc_requested : original_khz;
+}
+
+static void __init fvmap_init_gpu_oc(void)
+{
+	struct fvmap_header *headers = fvmap_base, *header;
+	struct rate_volt_header *rates;
+	struct ect_dvfs_domain *domain;
+	struct ect_pll *ect_pll;
+	struct cmucal_pll *pll;
+	struct device_node *node;
+	struct vclk *vclk;
+	u32 pll_offset, pll_count, candidate, top, dt_max = 0, dt_first = 0;
+	u32 value, old_index, target_pms;
+	unsigned int id, level;
+
+	if (!gpu_oc_requested)
+		return;
+	gpu_oc_status = "blocked-layout";
+	if (init_margin_table[MARGIN_G3D] || volt_offset_percent)
+		return;
+	node = of_find_compatible_node(NULL, NULL, "arm,mali");
+	if (!node)
+		return;
+	of_property_read_u32(node, "gpu_max_clock", &dt_max);
+	of_property_read_u32_index(node, "gpu_dvfs_table", 0, &dt_first);
+	of_node_put(node);
+	if (dt_max != 702000 || dt_first != 702000)
+		return;
+	for (id = 0; id < cmucal_get_list_size(ACPM_VCLK_TYPE); id++) {
+		vclk = cmucal_get_node(ACPM_VCLK_TYPE | id);
+		if (!vclk || vclk->margin_id != MARGIN_G3D)
+			continue;
+		header = &headers[id];
+		if (header->num_of_members != 1 || header->num_of_pll != 1 ||
+		    header->num_of_lv != 12 || vclk->num_rates != 12 ||
+		    vclk->num_list != 1 || vclk->max_freq != 702000 ||
+		    header->o_members + sizeof(u16) > FVMAP_SIZE ||
+		    header->o_tables + 12 > FVMAP_SIZE ||
+		    header->o_ratevolt + 12 * sizeof(struct rate_volt) > FVMAP_SIZE)
+			return;
+		rates = fvmap_base + header->o_ratevolt;
+		pll_offset = readw(sram_fvmap_base + header->o_members);
+		if (pll_offset + offsetof(struct pll_header, pms) > FVMAP_SIZE)
+			return;
+		pll_count = readw(sram_fvmap_base + pll_offset +
+			offsetof(struct pll_header, level));
+		if (pll_count != 13 || pll_offset + offsetof(struct pll_header, pms) +
+		    pll_count * sizeof(u32) > FVMAP_SIZE)
+			return;
+		candidate = readl(sram_fvmap_base + pll_offset + offsetof(struct pll_header, pms));
+		top = readl(sram_fvmap_base + pll_offset + offsetof(struct pll_header, pms) + sizeof(u32));
+		old_index = readb(sram_fvmap_base + header->o_tables);
+		if (!exynos9820_gpu_oc_slot_valid(gpu_oc_requested,
+		    header->num_of_lv, header->num_of_members, header->num_of_pll,
+		    rates->table[0].rate, rates->table[0].volt, old_index, top, candidate))
+			return;
+		domain = ect_dvfs_get_domain(ect_get_block(BLOCK_DVFS), vclk->name);
+		if (!domain || domain->num_of_level != 12 || !IS_PLL(vclk->list[0]))
+			return;
+		pll = cmucal_get_node(vclk->list[0]);
+		ect_pll = ect_pll_get_pll(ect_get_block(BLOCK_PLL), "PLL_G3D");
+		if (!pll || strcmp(pll->clk.name, "PLL_G3D") ||
+		    !pll->rate_table || pll->rate_count != 13 ||
+		    pll->rate_table[0].rate != 754000000 ||
+		    pll->rate_table[0].mdiv != 116 || pll->rate_table[0].pdiv != 4 ||
+		    pll->rate_table[0].sdiv != 0 || pll->rate_table[0].kdiv != 0 ||
+		    !ect_pll || ect_pll->num_of_frequency != 13 ||
+		    ect_pll->frequency_list[0].frequency != 754000000 ||
+		    ect_pll->frequency_list[0].m != 116 ||
+		    ect_pll->frequency_list[0].p != 4 ||
+		    ect_pll->frequency_list[0].s != 0 ||
+		    ect_pll->frequency_list[0].k != 0)
+			return;
+		for (level = 0; level < 12; level++) {
+			value = readb(sram_fvmap_base + header->o_tables + level);
+			if (value != level + 1 ||
+			    vclk->lut[level].params[0] != value ||
+			    vclk->lut[level].rate != rates->table[level].rate ||
+			    domain->list_level[level].level != rates->table[level].rate)
+				return;
+		}
+		target_pms = exynos9820_gpu_oc_pms(gpu_oc_requested);
+		/* Replace one top slot in place; never grow packed SRAM tables or
+		 * change voltage. 806 MHz additionally replaces the unused PLL PMS. */
+		if (target_pms != candidate)
+			writel(target_pms, sram_fvmap_base + pll_offset +
+				offsetof(struct pll_header, pms));
+		writel(gpu_oc_requested, sram_fvmap_base + header->o_ratevolt);
+		writeb(0, sram_fvmap_base + header->o_tables);
+		wmb();
+		if (readl(sram_fvmap_base + pll_offset +
+		    offsetof(struct pll_header, pms)) != target_pms ||
+		    readl(sram_fvmap_base + header->o_ratevolt) != gpu_oc_requested ||
+		    readb(sram_fvmap_base + header->o_tables) != 0) {
+			writel(candidate, sram_fvmap_base + pll_offset +
+				offsetof(struct pll_header, pms));
+			writel(702000, sram_fvmap_base + header->o_ratevolt);
+			writeb(old_index, sram_fvmap_base + header->o_tables);
+			wmb();
+			gpu_oc_status = "blocked-readback";
+			return;
+		}
+		pll->rate_table[0].rate = gpu_oc_requested * 1000;
+		pll->rate_table[0].mdiv = (target_pms >> 16) & 0x3ff;
+		ect_pll->frequency_list[0].frequency = gpu_oc_requested * 1000;
+		ect_pll->frequency_list[0].m = pll->rate_table[0].mdiv;
+		domain->list_level[0].level = gpu_oc_requested;
+		rates->table[0].rate = gpu_oc_requested;
+		*((u8 *)fvmap_base + header->o_tables) = 0;
+		vclk->lut[0].rate = gpu_oc_requested;
+		vclk->lut[0].params[0] = 0;
+		vclk->max_freq = gpu_oc_requested;
+		gpu_oc_voltage = rates->table[0].volt;
+		gpu_oc_pll_id = vclk->list[0];
+		gpu_oc_enabled = true;
+		gpu_oc_status = target_pms == candidate ? "experimental-same-voltage" :
+			"experimental-new-pll-same-voltage";
+		pr_info("exynos9820 GPU: firmware PLL slot 0 for %u kHz, PMS=0x%x at %u uV\n",
+			gpu_oc_requested, target_pms, gpu_oc_voltage);
+		return;
+	}
+}
+
+static ssize_t gpu_oc_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE,
+		"status=%s\nrequested_khz=%u\nenabled=%u\ntop_voltage_uv=%u\n"
+		"actual_pll_hz=%u\n",
+		gpu_oc_status, gpu_oc_requested, gpu_oc_enabled, gpu_oc_voltage,
+		gpu_oc_enabled ? ra_recalc_rate(gpu_oc_pll_id) : 0);
+}
+static struct kobj_attribute gpu_oc_attr =
+	__ATTR(gpu_oc, 0400, gpu_oc_show, NULL);
+
 
 #define attr_percent(margin_id, type)								\
 static ssize_t show_##type##_percent								\
@@ -634,6 +789,10 @@ int fvmap_init(void __iomem *sram_base)
 	sram_fvmap_base = sram_base;
 	pr_info("%s:fvmap initialize %pK\n", __func__, sram_base);
 	fvmap_copy_from_sram();
+
+	fvmap_init_gpu_oc();
+	if (sysfs_create_file(power_kobj, &gpu_oc_attr.attr))
+		pr_err("Fail to create gpu_oc node\n");
 
 	/* percent margin for each doamin at runtime */
 	kobj = kobject_create_and_add("percent_margin", power_kobj);
