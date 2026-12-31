@@ -3,6 +3,8 @@
  * Jungwook Kim <jwook1.kim@samsung.com>
  */
 
+#include <linux/types.h>
+#include <linux/mali_exynos_if.h>
 #include <linux/device.h>
 #include <linux/kobject.h>
 #include <linux/cpufreq.h>

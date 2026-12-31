@@ -105,6 +105,7 @@
 #endif /* __fallthrough */
 #define fallthrough    __fallthrough
 #else
+#undef fallthrough
 #define fallthrough	   CSTD_NOP(...) /* fallthrough */
 #endif /* GCC_VERSION >= 70000 */
 #endif /* KERNEL_VERSION(5, 4, 0) */

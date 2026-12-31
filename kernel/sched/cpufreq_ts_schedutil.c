@@ -442,7 +442,7 @@ skip_betting:
 static void sugov_get_util(unsigned long *util, unsigned long *max, int cpu)
 {
 	unsigned long max_cap, rt;
-    int freq_ratio = 2.2;  // default is 2
+    int freq_ratio = 2;
 
 	max_cap = arch_scale_cpu_capacity(NULL, cpu);
 
@@ -1454,7 +1454,7 @@ static int __init sugov_parse_dt(struct device_node *dn, int cpu)
 	return 0;
 }
 
-static void __init sugov_exynos_init(void)
+static void __init __maybe_unused sugov_exynos_init(void)
 {
 	int cpu, ret;
 	struct device_node *dn = NULL;

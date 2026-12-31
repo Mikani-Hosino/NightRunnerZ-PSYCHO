@@ -79,3 +79,5 @@ KBUILD_CFLAGS += -Wno-enum-compare-conditional
 KBUILD_CFLAGS += -Wno-enum-enum-conversion
 endif
 endif
+
+KBUILD_CFLAGS += $(call cc-disable-warning, default-const-init-unsafe)
