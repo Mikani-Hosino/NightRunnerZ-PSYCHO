@@ -4525,7 +4525,22 @@ static int isolate_pages(struct lruvec *lruvec, struct scan_control *sc, int swa
 	else
 		type = get_type_to_scan(lruvec, swappiness, &tier);
 
+	/* le9ec: prefer anon when clean file pages are low */
+	if ((sc->clean_below_low || sc->clean_below_min) &&
+	    swappiness && !sc->anon_below_min) {
+		type = LRU_GEN_ANON;
+		tier = -1;
+	}
+
 	for (i = !swappiness; i < ANON_AND_FILE; i++) {
+		/* le9ec: skip a protected type */
+		if (type == LRU_GEN_ANON ? sc->anon_below_min : sc->clean_below_min) {
+			scanned = 0;
+			type = !type;
+			tier = -1;
+			continue;
+		}
+
 		if (tier < 0)
 			tier = get_tier_idx(lruvec, type);
 
@@ -4690,6 +4705,7 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 		if (!nr_to_scan)
 			goto done;
 
+		prepare_workingset_protection(pgdat, sc);
 		delta = evict_pages(lruvec, sc, swappiness, &swapped);
 		if (!delta)
 			goto done;
