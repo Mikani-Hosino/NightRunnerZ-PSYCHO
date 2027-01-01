@@ -32,8 +32,6 @@
 
 ## 📦 Install / Установка
 
-**SM-G977N only / Только для SM-G977N.**
-
 1. Back up **Boot, Dtb, Dtbo** in TWRP. / Сделай бэкап **Boot, Dtb, Dtbo** в TWRP.
 2. Download the zip from [Releases](https://github.com/Mikani-Hosino/NightRunnerZ-PSYCHO/releases). / Скачай zip из релизов.
 3. TWRP → Install → zip → swipe.
