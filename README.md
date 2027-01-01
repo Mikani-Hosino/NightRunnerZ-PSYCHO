@@ -24,7 +24,7 @@
 | **Memory** | MGLRU (on by default), ZRAM 3 GB with zstd, le9ec, KSM (off) |
 | **I/O** | `zen` by default |
 | **Governors** | `schedutil`, `ts_schedutil` and others |
-| **Extras** | Touch boost queue, MIF frequency control, Game Misc Control |
+| **Extras** | Touch boost queue, MIF frequency control, Game Misc Control, Boeffla wakelock blocker (empty list) |
 | **Root** | BakaSU built in |
 
 > le9ec thresholds are **0 by default**, so the protection is off until you set them.
